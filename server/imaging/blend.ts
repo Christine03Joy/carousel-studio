@@ -7,7 +7,7 @@ export interface RawImage { data: Buffer; width: number; height: number }
 const LIMIT = { limitInputPixels: 400_000_000 };
 
 export async function toRaw(buf: Buffer): Promise<RawImage> {
-  const { data, info } = await sharp(buf, LIMIT).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const { data, info } = await sharp(buf, LIMIT).rotate().ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   return { data, width: info.width, height: info.height };
 }
 

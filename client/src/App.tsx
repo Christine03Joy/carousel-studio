@@ -1,20 +1,24 @@
 import { useEffect, useState } from 'react';
 import type { Project } from '../../shared/types';
-import { api, type Status } from './lib/api';
-import { Dashboard, SettingsModal } from './components/Dashboard';
+import { api } from './lib/api';
+import { computeStatus, useSettings, type ServerInfo } from './lib/settings';
+import { Dashboard } from './components/Dashboard';
+import { SettingsModal } from './components/SettingsModal';
 import { Workspace } from './components/Workspace';
 import { ErrorBox, Spinner } from './components/ui';
 
 type View = { name: 'dashboard' } | { name: 'workspace'; project: Project; tab?: 'create' | 'add' };
 
 export function App() {
-  const [status, setStatus] = useState<Status | null>(null);
+  const [server, setServer] = useState<ServerInfo | null>(null);
+  const settingsState = useSettings();
+  const status = computeStatus(server, settingsState);
   const [view, setView] = useState<View>({ name: 'dashboard' });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [settings, setSettings] = useState(false);
 
-  useEffect(() => { api.status().then(setStatus).catch((e) => setError(e.message)); }, []);
+  useEffect(() => { api.status().then(setServer).catch((e) => setError(e.message)); }, []);
 
   // Keep the open project in the URL (#p_xxx) so a page refresh returns to it.
   useEffect(() => {
@@ -41,8 +45,8 @@ export function App() {
       {loading && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50"><Spinner className="h-8 w-8" /></div>}
       {view.name === 'dashboard'
         ? <Dashboard status={status} onOpen={open} onSettings={() => setSettings(true)} />
-        : <Workspace key={view.project.id} project={view.project} status={status} initialTab={view.tab} onExit={() => { setView({ name: 'dashboard' }); history.replaceState(null, '', location.pathname); }} />}
-      {settings && <SettingsModal status={status} onClose={() => setSettings(false)} />}
+        : <Workspace key={view.project.id} project={view.project} status={status} onSettings={() => setSettings(true)} initialTab={view.tab} onExit={() => { setView({ name: 'dashboard' }); history.replaceState(null, '', location.pathname); }} />}
+      {settings && <SettingsModal onClose={() => setSettings(false)} />}
     </div>
   );
 }

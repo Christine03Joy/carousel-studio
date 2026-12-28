@@ -77,7 +77,7 @@ function LayerProps({ s, update, onDelete, onDuplicate, onReorder, onReplaceImag
             <Button size="sm" onClick={() => onFit(s.id, 'contain')} title="Show the whole image (may leave empty edges)">Fit inside</Button>
             <Button size="sm" onClick={() => u({ flipX: !s.flipX })}>Flip ↔</Button>
           </div>
-          <Button size="sm" variant="primary" disabled={!canRegenerate} onClick={onRegenerateArea} title={canRegenerate ? '' : 'Needs an image provider (OPENAI_API_KEY)'}>✨ Regenerate an area with AI…</Button>
+          <Button size="sm" variant="primary" disabled={!canRegenerate} onClick={onRegenerateArea} title={canRegenerate ? '' : 'Add your OpenAI key in AI settings first'}>✨ Regenerate an area with AI…</Button>
           <Field label="Role">
             <select className={inputCls} value={s.role ?? 'photo'} onChange={(e) => u({ role: e.target.value as 'photo' })}>
               <option value="background">Background / panorama</option>

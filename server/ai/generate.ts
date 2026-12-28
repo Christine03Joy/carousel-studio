@@ -12,7 +12,7 @@ export type Progress = (msg: string) => void;
 
 /** Reference images are sent as PNG, at most 1536 px on the long edge. */
 export async function prepReferences(bufs: Buffer[]): Promise<Buffer[]> {
-  return Promise.all(bufs.slice(0, 8).map((b) => sharp(b).resize(1536, 1536, { fit: 'inside', withoutEnlargement: true }).png().toBuffer()));
+  return Promise.all(bufs.slice(0, 8).map((b) => sharp(b).rotate().resize(1536, 1536, { fit: 'inside', withoutEnlargement: true }).png().toBuffer()));
 }
 
 function panoramaPrompt(plan: DesignPlan, style: string, slideCount: number, part?: { from: number; to: number; index: number; total: number }) {

@@ -1,9 +1,8 @@
 // Claude as art director: plans one continuous panoramic design, and reviews compositions.
 import sharp from 'sharp';
-import { askClaudeJson, imageBlock } from './claude.ts';
+import { askJson, type Part } from './llm.ts';
 import { FONT_FAMILIES, SLIDE_W, SLIDE_H, newId } from '../../shared/types.ts';
 import type { Brief, Layer, Subject, Suggestion, SuggestionAction } from '../../shared/types.ts';
-import type Anthropic from '@anthropic-ai/sdk';
 
 // ---------------- Design plan ----------------
 
@@ -107,10 +106,10 @@ Rules:
 - logoSlide: which slide shows the brand logo (usually the last), or 0 if no logo was provided.`;
 
 export async function planDesign(brief: Brief, slideCount: number, references: Buffer[], hasLogo: boolean, imagesEnabled: boolean) {
-  const content: Anthropic.ContentBlockParam[] = [];
+  const content: Part[] = [];
   for (let i = 0; i < references.length && i < 6; i++) {
     const jpg = await sharp(references[i]).resize(1024, 1024, { fit: 'inside', withoutEnlargement: true }).flatten({ background: '#ffffff' }).jpeg({ quality: 82 }).toBuffer();
-    content.push({ type: 'text', text: `Reference image ${i + 1}:` }, imageBlock(jpg));
+    content.push({ type: 'text', text: `Reference image ${i + 1}:` }, { type: 'image', jpeg: jpg });
   }
   content.push({
     type: 'text',
@@ -125,7 +124,7 @@ export async function planDesign(brief: Brief, slideCount: number, references: B
       imagesEnabled ? '' : 'IMPORTANT: no image model is available. The design will be built only from the gradient background, connectors and text, so make those carry the design (use 1-2 bold connectors).',
     ].filter(Boolean).join('\n'),
   });
-  const { data, model } = await askClaudeJson<DesignPlan>({ purpose: 'design_plan', system: PLAN_SYSTEM, content, schema: PLAN_SCHEMA, effort: 'medium' });
+  const { data, model } = await askJson<DesignPlan>({ purpose: 'design_plan', system: PLAN_SYSTEM, parts: content, schema: PLAN_SCHEMA, effort: 'medium' });
   return { plan: sanitizePlan(data, slideCount), model };
 }
 
@@ -262,9 +261,9 @@ Suggestions must be specific and actionable ("Move the headline 120 px left so i
 Fill unused action fields with: layerId "", dx 0, dy 0, scale 1, fontSize 0, color "", connector {shape "line", x 0, y 0, w 0, h 0, color "", strokeWidth 0}. Only reference layer ids that exist. Give 3-10 suggestions, most important first. score = overall design quality 0-100. Be honest; do not invent problems.`;
 
 export async function analyzeComposition(slideJpegs: Buffer[], seamJpegs: Buffer[], layers: Layer[], slideCount: number) {
-  const content: Anthropic.ContentBlockParam[] = [];
-  slideJpegs.forEach((b, i) => content.push({ type: 'text', text: `Slide ${i + 1} preview:` }, imageBlock(b)));
-  seamJpegs.forEach((b, i) => content.push({ type: 'text', text: `Seam between slide ${i + 1} and slide ${i + 2} (cut at the centre line):` }, imageBlock(b)));
+  const content: Part[] = [];
+  slideJpegs.forEach((b, i) => content.push({ type: 'text', text: `Slide ${i + 1} preview:` }, { type: 'image', jpeg: b }));
+  seamJpegs.forEach((b, i) => content.push({ type: 'text', text: `Seam between slide ${i + 1} and slide ${i + 2} (cut at the centre line):` }, { type: 'image', jpeg: b }));
   const layerList = layers.filter((l) => !l.hidden).map((l) => ({
     id: l.id,
     type: l.type,
@@ -276,7 +275,7 @@ export async function analyzeComposition(slideJpegs: Buffer[], seamJpegs: Buffer
   }));
   content.push({ type: 'text', text: `Slides: ${slideCount}. Canvas ${slideCount * SLIDE_W}×${SLIDE_H} units.\nLayers (bottom → top):\n${JSON.stringify(layerList)}` });
 
-  const { data, model } = await askClaudeJson<RawAnalysis>({ purpose: 'composition_analysis', system: ANALYSIS_SYSTEM, content, schema: ANALYSIS_SCHEMA, effort: 'medium' });
+  const { data, model } = await askJson<RawAnalysis>({ purpose: 'composition_analysis', system: ANALYSIS_SYSTEM, parts: content, schema: ANALYSIS_SCHEMA, effort: 'medium' });
   const ids = new Set(layers.map((l) => l.id));
   const subjects: Subject[] = (data.subjects || []).map((s) => {
     const slide = clamp(Math.round(s.slide), 1, slideCount);

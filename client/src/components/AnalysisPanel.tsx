@@ -5,12 +5,13 @@ import { Badge, Button, ErrorBox, Spinner, Toggle } from './ui';
 interface Props {
   local: Suggestion[];
   analysis: Analysis | null;
-  claudeConfigured: boolean;
+  textConfigured: boolean;
   busy: boolean;
   progress: string[];
   error: string;
   clearError: () => void;
   onRun: () => void;
+  onSettings: () => void;
   onApply: (s: Suggestion) => void;
   onReject: (s: Suggestion) => void;
   onFocusSlide: (k: number) => void;
@@ -38,8 +39,8 @@ export function AnalysisPanel(p: Props) {
 
       <section className="space-y-2">
         <h3 className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">AI composition review</h3>
-        {!p.claudeConfigured && <p className="text-xs text-slate-400">Add an ANTHROPIC_API_KEY to the .env file to let Claude review faces, products, balance, hierarchy and transitions.</p>}
-        <Button variant="primary" className="w-full" disabled={!p.claudeConfigured || p.busy} onClick={p.onRun}>
+        {!p.textConfigured && <p className="text-xs text-slate-400">Add your own OpenAI or Claude key to let the AI review faces, products, balance, hierarchy and transitions. <button onClick={p.onSettings} className="text-violet-300 underline">Add my key</button></p>}
+        <Button variant="primary" className="w-full" disabled={!p.textConfigured || p.busy} onClick={p.onRun}>
           {p.busy ? <><Spinner /> Reviewing…</> : ai ? '↻ Run AI review again' : '🔍 Run AI review'}
         </Button>
         {p.busy && <ol className="space-y-1 text-xs text-slate-400">{p.progress.map((m, i) => <li key={i}>▸ {m}</li>)}</ol>}

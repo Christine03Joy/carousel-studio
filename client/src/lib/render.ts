@@ -8,7 +8,20 @@ const images = new Map<string, HTMLImageElement>();
 const pending = new Map<string, Promise<HTMLImageElement>>();
 const listeners = new Set<() => void>();
 
-export const assetUrl = (id: string) => `/files/assets/${id}`;
+// Images live in this browser's storage; each is exposed to <img>/canvas through a cached object URL.
+import { getAssetBlob } from './store';
+const urls = new Map<string, string>();
+export function assetUrlSync(id: string): string { return urls.get(id) ?? ''; }
+export async function assetObjectUrl(id: string): Promise<string> {
+  let u = urls.get(id);
+  if (!u) {
+    const blob = await getAssetBlob(id);
+    if (!blob) throw new Error('Image missing from this browser');
+    u = URL.createObjectURL(blob);
+    urls.set(id, u);
+  }
+  return u;
+}
 export function onImageLoaded(fn: () => void) { listeners.add(fn); return () => { listeners.delete(fn); }; }
 
 export function loadImage(id: string): Promise<HTMLImageElement> {
@@ -21,7 +34,7 @@ export function loadImage(id: string): Promise<HTMLImageElement> {
       img.decoding = 'async';
       img.onload = () => { images.set(id, img); pending.delete(id); listeners.forEach((f) => f()); resolve(img); };
       img.onerror = () => { pending.delete(id); reject(new Error(`Image ${id} failed to load`)); };
-      img.src = assetUrl(id);
+      assetObjectUrl(id).then((u) => { img.src = u; }, () => { pending.delete(id); reject(new Error(`Image ${id} is missing`)); });
     });
     pending.set(id, p);
   }

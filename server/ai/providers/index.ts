@@ -1,27 +1,14 @@
-// Provider registry. IMAGE_PROVIDER in .env selects one.
+// Provider registry. The visitor's own OpenAI key enables the OpenAI provider.
+// IMAGE_PROVIDER=mock (tests only) swaps in a fake painter that needs no key.
 import { config } from '../../config.ts';
 import { openaiProvider } from './openai.ts';
 import { mockProvider } from './mock.ts';
 import type { ImageProvider } from './types.ts';
 
-const providers: Record<string, ImageProvider> = {
-  openai: openaiProvider,
-  mock: mockProvider,
-};
+export const isMock = () => config.imageProvider === 'mock';
 
-/** The active image provider, or null if image generation is switched off / not configured. */
+/** The image provider usable for the current request, or null if the visitor has not added a key. */
 export function imageProvider(): ImageProvider | null {
-  const p = providers[config.imageProvider];
-  return p && p.configured() ? p : null;
-}
-
-export function imageProviderStatus() {
-  const p = providers[config.imageProvider];
-  return {
-    id: config.imageProvider,
-    label: p?.label ?? 'None',
-    model: p?.model ?? '',
-    configured: Boolean(p?.configured()),
-    test: config.imageProvider === 'mock',
-  };
+  if (isMock()) return mockProvider;
+  return openaiProvider.configured() ? openaiProvider : null;
 }

@@ -1,15 +1,10 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import os from 'node:os';
-import path from 'node:path';
-import fs from 'node:fs';
 import sharp from 'sharp';
 import JSZip from 'jszip';
 
-// Isolated data folder + test image provider for every test run.
-process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'carousel-test-'));
+// Test image provider (fake painter, no key, no cost) for every test run.
 process.env.IMAGE_PROVIDER = 'mock';
-process.env.ANTHROPIC_API_KEY = '';
 
 const { sliceCanvas, buildZip } = await import('../server/imaging/slicer.ts');
 const { app } = await import('../server/index.ts');
@@ -31,7 +26,7 @@ before(async () => {
   const addr = server.address();
   base = `http://127.0.0.1:${typeof addr === 'object' && addr ? addr.port : 0}`;
 });
-after(() => { server?.close(); fs.rmSync(process.env.DATA_DIR!, { recursive: true, force: true }); });
+after(() => { server?.close(); });
 
 test('slice rectangles are contiguous and exact', () => {
   const r = sliceRects(7);
@@ -115,12 +110,12 @@ test('generation size chooser respects provider limits', () => {
   }
 });
 
-test('AI generate pipeline (test provider, no Claude) builds a seamless doc', async () => {
+test('AI generate pipeline (test provider, no text AI) builds a seamless doc and returns the image as a job asset', async () => {
   for (const slideCount of [5, 8]) { // 5 = single pass, 8 = tiled out-painting
-    const r = await fetch(`${base}/api/ai/generate`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ slideCount, brief: { prompt: 'city skyline at dusk', style: 'Cinematic', headlines: ['Hello', 'World'], imagesEnabled: true } }),
-    });
+    const fd = new FormData();
+    fd.append('slideCount', String(slideCount));
+    fd.append('brief', JSON.stringify({ prompt: 'city skyline at dusk', style: 'Cinematic', headlines: ['Hello', 'World'], imagesEnabled: true }));
+    const r = await fetch(`${base}/api/ai/generate`, { method: 'POST', body: fd });
     const { jobId } = await r.json();
     let job: any;
     for (let i = 0; i < 200; i++) {
@@ -134,10 +129,93 @@ test('AI generate pipeline (test provider, no Claude) builds a seamless doc', as
     const bg = doc.layers.find((l: any) => l.type === 'image' && l.role === 'background');
     assert.ok(bg, 'panorama layer missing');
     assert.equal(bg.w, slideCount * 1080);
-    const meta = await (await fetch(`${base}/api/assets`)).json();
-    const a = meta.find((m: any) => m.id === bg.assetId);
+    const a = job.result.assets.find((m: any) => m.id === bg.assetId);
     assert.equal(a.width, slideCount * 1080);
     assert.equal(a.height, 1920);
+    const img = Buffer.from(await (await fetch(`${base}/api/jobs/${jobId}/assets/${bg.assetId}`)).arrayBuffer());
+    const m = await sharp(img).metadata();
+    assert.deepEqual([m.width, m.height], [slideCount * 1080, 1920]);
     assert.equal(doc.layers.filter((l: any) => l.type === 'text').length, 2);
   }
+});
+
+test('the server holds no keys: AI endpoints refuse without the visitor key, nothing is cached or stored', async () => {
+  const r = await fetch(`${base}/api/test/openai`, { method: 'POST' });
+  assert.equal(r.status, 400);
+  assert.match((await r.json()).error, /OpenAI API key/);
+  assert.equal(r.headers.get('cache-control'), 'no-store');
+  const c = await fetch(`${base}/api/test/claude`, { method: 'POST' });
+  assert.equal(c.status, 400);
+  const fd = new FormData();
+  fd.append('preview', new Blob([new Uint8Array(await noiseCanvas(540, 960))]), 'p.png');
+  fd.append('layers', '[]');
+  fd.append('slideCount', '1');
+  const a = await fetch(`${base}/api/ai/analyze`, { method: 'POST', body: fd });
+  assert.equal(a.status, 400);
+  assert.match((await a.json()).error, /key/i);
+  // Per-server project / asset storage no longer exists.
+  const p = await fetch(`${base}/api/projects`);
+  assert.equal(p.headers.get('content-type')?.includes('application/json') && p.status === 200, false);
+});
+
+test('visitor key + models travel as per-request headers to OpenAI (fake OpenAI endpoint)', async () => {
+  const http = await import('node:http');
+  let seen = '';
+  const fake = http.createServer((req, res) => {
+    seen = String(req.headers.authorization);
+    res.setHeader('content-type', 'application/json');
+    res.end(JSON.stringify({ data: [{ id: 'gpt-5.9' }, { id: 'gpt-image-2.6-sunburst' }, { id: 'gpt-4o-mini-tts' }, { id: 'text-embedding-3' }] }));
+  });
+  await new Promise<void>((r) => fake.listen(0, '127.0.0.1', () => r()));
+  const { config } = await import('../server/config.ts');
+  const cfg = config as { openaiBaseUrl: string };
+  const old = cfg.openaiBaseUrl;
+  cfg.openaiBaseUrl = `http://127.0.0.1:${(fake.address() as { port: number }).port}`;
+  try {
+    const r = await fetch(`${base}/api/test/openai`, { method: 'POST', headers: { 'x-openai-key': 'sk-visitor-123' } });
+    const j = await r.json();
+    assert.equal(r.status, 200, JSON.stringify(j));
+    assert.equal(seen, 'Bearer sk-visitor-123');
+    assert.deepEqual(j.text, ['gpt-5.9']);
+    assert.deepEqual(j.image, ['gpt-image-2.6-sunburst']);
+  } finally { cfg.openaiBaseUrl = old; fake.close(); }
+});
+
+test('chat planning through the visitor ChatGPT key uses their model and returns a plan (fake OpenAI endpoint)', async () => {
+  const http = await import('node:http');
+  let body: any = null;
+  let auth = '';
+  const plan = {
+    title: 'Coast', concept: 'A road at sunset', panoramaPrompt: 'a road', slides: [{ slide: 1, scene: 's', purpose: 'p' }], palette: ['#112233', '#445566'],
+    headingFont: 'Inter', bodyFont: 'Inter', textLayers: [], connectors: [], background: { angle: 90, colors: ['#112233', '#445566'] }, logoSlide: 0,
+  };
+  const fake = http.createServer((req, res) => {
+    auth = String(req.headers.authorization);
+    let raw = '';
+    req.on('data', (d) => (raw += d));
+    req.on('end', () => {
+      body = JSON.parse(raw);
+      res.setHeader('content-type', 'application/json');
+      res.end(JSON.stringify({ model: 'gpt-5.9', choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(plan) } }] }));
+    });
+  });
+  await new Promise<void>((r) => fake.listen(0, '127.0.0.1', () => r()));
+  const { config } = await import('../server/config.ts');
+  const cfg = config as { openaiBaseUrl: string };
+  const old = cfg.openaiBaseUrl;
+  cfg.openaiBaseUrl = `http://127.0.0.1:${(fake.address() as { port: number }).port}`;
+  try {
+    const fd = new FormData();
+    fd.append('slideCount', '3');
+    fd.append('brief', JSON.stringify({ prompt: 'coast', style: 'Cinematic', headlines: [], imagesEnabled: false }));
+    const r = await fetch(`${base}/api/ai/generate`, { method: 'POST', body: fd, headers: { 'x-openai-key': 'sk-visitor-9', 'x-openai-text-model': 'gpt-5.9' } });
+    const { jobId } = await r.json();
+    let job: any;
+    for (let i = 0; i < 100; i++) { job = await (await fetch(`${base}/api/jobs/${jobId}`)).json(); if (job.status !== 'running') break; await new Promise((res) => setTimeout(res, 100)); }
+    assert.equal(job.status, 'done', JSON.stringify(job.error));
+    assert.equal(job.result.planModel, 'gpt-5.9');
+    assert.equal(auth, 'Bearer sk-visitor-9');
+    assert.equal(body.model, 'gpt-5.9');
+    assert.equal(body.response_format.type, 'json_schema');
+  } finally { cfg.openaiBaseUrl = old; fake.close(); }
 });

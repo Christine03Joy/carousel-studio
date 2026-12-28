@@ -16,7 +16,7 @@ $pidFile = Join-Path $runDir 'server.pid'
 New-Item -ItemType Directory -Force -Path $runDir | Out-Null
 
 # Read PORT from .env (default 5179)
-$port = 5188
+$port$port = 5188
 $envPath = Join-Path $PSScriptRoot '.env'
 if (Test-Path $envPath) {
   $m = Select-String -Path $envPath -Pattern '^\s*PORT\s*=\s*(\d+)' | Select-Object -First 1

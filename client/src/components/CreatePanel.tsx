@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { DESIGN_STYLES, MAX_SLIDES, MIN_SLIDES, type AssetMeta, type BrandKit, type Brief } from '../../../shared/types';
 import { api, type Status } from '../lib/api';
-import { assetUrl } from '../lib/render';
+import { AssetImg } from './AssetImg';
 import { Button, ColorInput, ErrorBox, Field, Spinner, Toggle, inputCls, pickFiles } from './ui';
 
 interface Props {
@@ -16,9 +16,10 @@ interface Props {
   error: string;
   clearError: () => void;
   onGenerate: () => void;
+  onSettings: () => void;
 }
 
-export function CreatePanel({ brief, setBrief, slideCount, setSlideCount, status, busy, progress, error, clearError, onGenerate }: Props) {
+export function CreatePanel({ brief, setBrief, slideCount, setSlideCount, status, busy, progress, error, clearError, onGenerate, onSettings }: Props) {
   const [brands, setBrands] = useState<BrandKit[]>([]);
   const [refs, setRefs] = useState<AssetMeta[]>([]);
   const [uploading, setUploading] = useState(false);
@@ -52,13 +53,14 @@ export function CreatePanel({ brief, setBrief, slideCount, setSlideCount, status
     set({ brandKitId: b.id, brandColors: b.colors.slice(0, 6), logoAssetId: b.logoAssetIds[0] ?? brief.logoAssetId });
   }
 
-  const claudeOk = status?.claude.configured;
+  const textOk = status?.text.configured;
   const imgOk = status?.image.configured;
   return (
     <div className="space-y-4 p-4">
       <div className="rounded-lg border border-ink-600 bg-ink-800/60 p-3 text-xs leading-relaxed text-slate-400">
-        <div className="flex items-center gap-2"><Dot ok={!!claudeOk} /> Art direction & review: {claudeOk ? <b className="text-slate-200">Claude ({status?.claude.model})</b> : <span>built-in planner (add ANTHROPIC_API_KEY for Claude)</span>}</div>
-        <div className="mt-1 flex items-center gap-2"><Dot ok={!!imgOk} /> Images: {imgOk ? <b className="text-slate-200">{status?.image.label}{status?.image.test ? ' — test mode' : ''}</b> : <span>off (add OPENAI_API_KEY for AI imagery)</span>}</div>
+        <div className="flex items-center gap-2"><Dot ok={!!textOk} /> Art direction & review: {textOk ? <b className="text-slate-200">{status?.text.label} ({status?.text.model})</b> : <span>built-in planner (add your key for ChatGPT / Claude)</span>}</div>
+        <div className="mt-1 flex items-center gap-2"><Dot ok={!!imgOk} /> Images: {imgOk ? <b className="text-slate-200">{status?.image.label}{status?.image.test ? ' — test mode' : ''}</b> : <span>off (add your OpenAI key for AI imagery)</span>}</div>
+        {!(textOk && imgOk) && <button onClick={onSettings} className="mt-2 text-violet-300 underline hover:text-violet-200">🔑 Add my API key</button>}
       </div>
 
       <Field label="Creative brief" hint="Describe the whole story left to right. The AI paints one continuous panorama.">
@@ -105,7 +107,7 @@ export function CreatePanel({ brief, setBrief, slideCount, setSlideCount, status
         <div className="flex flex-wrap gap-2">
           {refs.map((a) => (
             <div key={a.id} className="group relative">
-              <img src={assetUrl(a.id)} alt="" className="h-16 w-16 rounded-md object-cover" />
+              <AssetImg id={a.id} className="h-16 w-16 rounded-md object-cover" />
               <button onClick={() => set({ referenceAssetIds: brief.referenceAssetIds.filter((x) => x !== a.id) })} className="absolute -right-1.5 -top-1.5 hidden h-5 w-5 rounded-full bg-rose-500 text-[10px] text-white group-hover:block">✕</button>
             </div>
           ))}
@@ -115,7 +117,7 @@ export function CreatePanel({ brief, setBrief, slideCount, setSlideCount, status
 
       <Field label="Logo">
         <div className="flex items-center gap-2">
-          {brief.logoAssetId ? <img src={assetUrl(brief.logoAssetId)} alt="logo" className="checker h-12 max-w-28 rounded-md object-contain p-1" /> : <span className="text-xs text-slate-500">No logo</span>}
+          {brief.logoAssetId ? <AssetImg id={brief.logoAssetId} alt="logo" className="checker h-12 max-w-28 rounded-md object-contain p-1" /> : <span className="text-xs text-slate-500">No logo</span>}
           <Button size="sm" onClick={addLogo}>{brief.logoAssetId ? 'Change' : 'Upload logo'}</Button>
           {brief.logoAssetId && <Button size="sm" variant="ghost" onClick={() => set({ logoAssetId: '' })}>Remove</Button>}
         </div>

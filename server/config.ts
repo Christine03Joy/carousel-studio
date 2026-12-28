@@ -1,4 +1,5 @@
-// Reads settings from the .env file. Keys never leave the server.
+// Server settings (.env). The server holds NO AI keys: every visitor brings their own,
+// sent per request in headers (see ai/context.ts). Nothing user-specific is stored on disk.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,13 +13,11 @@ const str = (k: string, d = '') => (env[k] ?? d).trim();
 
 export const config = {
   port: Number(str('PORT', '5188')) || 5188,
-  dataDir: path.resolve(ROOT, str('DATA_DIR', 'data')),
-  anthropicApiKey: str('ANTHROPIC_API_KEY'),
-  claudeModel: str('CLAUDE_MODEL', 'claude-opus-5-5') || 'claude-opus-5-5',
+  /** Set to "mock" ONLY for automated tests: uses a fake image painter that needs no key. */
   imageProvider: str('IMAGE_PROVIDER', 'openai').toLowerCase(),
-  openaiApiKey: str('OPENAI_API_KEY'),
-  openaiImageModel: str('OPENAI_IMAGE_MODEL', 'gpt-image-2.6-sunburst'),
-  openaiImageQuality: str('OPENAI_IMAGE_QUALITY', 'high'),
-  openaiCustomSizes: str('OPENAI_CUSTOM_SIZES', 'true').toLowerCase() !== 'false',
+  /** Fixed on the server (never user supplied) so visitors cannot point it at internal addresses. */
   openaiBaseUrl: str('OPENAI_BASE_URL', 'https://api.openai.com/v1').replace(/\/+$/, ''),
+  /** Set TRUST_PROXY=1 when hosted behind a proxy (Render, Fly, Railway, nginx...) so rate limits see real IPs. */
+  trustProxy: str('TRUST_PROXY', '') === '1',
+  host: str('HOST', '127.0.0.1'),
 };

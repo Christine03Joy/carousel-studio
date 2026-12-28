@@ -17,9 +17,9 @@ import { SlideInspector, SlideStrip, SwipePreview } from './Previews';
 import { ExportView } from './ExportView';
 import { Button, ErrorBox, Field, Modal, Spinner, Toggle, inputCls, pickFiles } from './ui';
 
-interface Props { project: Project; status: Status | null; onExit: () => void; initialTab?: 'create' | 'add' }
+interface Props { project: Project; status: Status | null; onExit: () => void; onSettings: () => void; initialTab?: 'create' | 'add' }
 
-export function Workspace({ project, status, onExit, initialTab }: Props) {
+export function Workspace({ project, status, onExit, onSettings, initialTab }: Props) {
   const h = useHistory<CarouselDoc>(project.doc);
   const doc = h.doc;
   const [name, setName] = useState(project.name);
@@ -206,7 +206,9 @@ export function Workspace({ project, status, onExit, initialTab }: Props) {
     try {
       const cleanBrief = { ...brief, headlines: brief.headlines.map((s) => s.trim()).filter(Boolean) };
       const { jobId } = await api.generate(cleanBrief, doc.slideCount);
-      const r = await waitForJob<{ doc: CarouselDoc; plan: { title: string; concept: string } }>(jobId, (p) => setGen((g) => ({ ...g, progress: p })));
+      const r = await waitForJob<{ doc: CarouselDoc; plan: { title: string; concept: string }; assets: AssetMeta[] }>(jobId, (p) => setGen((g) => ({ ...g, progress: p })));
+      setGen((g) => ({ ...g, progress: [...g.progress, 'Downloading the finished image…'] }));
+      await api.collectJobAssets(jobId, r.assets);
       await Promise.all(r.doc.layers.filter((l) => l.type === 'image').map((l) => loadImage((l as ImageLayer).assetId).catch(() => {})));
       h.change(r.doc);
       setAnalysis(null);
@@ -290,6 +292,7 @@ export function Workspace({ project, status, onExit, initialTab }: Props) {
     try {
       const { jobId } = await api.regenerateRegion({ assetId: l.assetId, region: { x: ax, y: (y0 - l.y) * sy, w: aw, h: (y1 - y0) * sy }, prompt: regen.prompt, style: brief.style });
       const res = await waitForJob<{ asset: AssetMeta }>(jobId, (p) => setRegen((s) => ({ ...s, progress: p })));
+      await api.collectJobAssets(jobId, [res.asset]);
       setAssets((a) => ({ ...a, [res.asset.id]: res.asset }));
       await loadImage(res.asset.id);
       updateLayer(l.id, { assetId: res.asset.id } as Partial<Layer>);
@@ -352,7 +355,7 @@ export function Workspace({ project, status, onExit, initialTab }: Props) {
         <Button size="sm" variant="ghost" onClick={h.redo} disabled={!h.canRedo} title="Redo (Ctrl+Y)">↷</Button>
         <div className="mx-2 h-6 w-px bg-ink-700" />
         <Button size="sm" variant={tool === 'select' ? 'secondary' : 'ghost'} onClick={() => { setTool('select'); setRegion(null); }} title="Select & move">↖ Select</Button>
-        <Button size="sm" variant={tool === 'region' ? 'primary' : 'ghost'} onClick={startRegionTool} disabled={!status?.image.configured} title={status?.image.configured ? 'Select an area to regenerate with AI' : 'Needs an image provider'}>⬚ AI area</Button>
+        <Button size="sm" variant={tool === 'region' ? 'primary' : 'ghost'} onClick={startRegionTool} disabled={!status?.image.configured} title={status?.image.configured ? 'Select an area to regenerate with AI' : 'Add your OpenAI key in AI settings first'}>⬚ AI area</Button>
         <div className="ml-auto flex items-center gap-2">
           <Button size="sm" onClick={() => setSwipe(true)}>▶ Swipe preview</Button>
           <Button variant="primary" onClick={() => { setSelectedId(null); setMode('export'); }}>Export ⬇</Button>
@@ -365,7 +368,7 @@ export function Workspace({ project, status, onExit, initialTab }: Props) {
           <Tabs value={leftTab} onChange={setLeftTab} tabs={[['create', '✨ AI Create'], ['add', '✚ Design']]} />
           <div className="min-h-0 flex-1 overflow-y-auto">
             {leftTab === 'create'
-              ? <CreatePanel brief={brief} setBrief={setBrief} slideCount={doc.slideCount} setSlideCount={setSlideCount} status={status} busy={gen.busy} progress={gen.progress} error={gen.error} clearError={() => setGen((g) => ({ ...g, error: '' }))} onGenerate={generate} />
+              ? <CreatePanel brief={brief} setBrief={setBrief} slideCount={doc.slideCount} setSlideCount={setSlideCount} status={status} busy={gen.busy} progress={gen.progress} error={gen.error} clearError={() => setGen((g) => ({ ...g, error: '' }))} onGenerate={generate} onSettings={onSettings} />
               : <AddPanel doc={doc} onAddText={addText} onAddShape={addShape} onAddImage={addImage} onBackground={(b: Background, k?: string) => h.change({ ...doc, background: b }, k)} onSlideCount={setSlideCount} onShift={shiftAll} onTemplate={applyTemplate} />}
           </div>
         </aside>
@@ -412,8 +415,8 @@ export function Workspace({ project, status, onExit, initialTab }: Props) {
             {rightTab === 'props'
               ? <Inspector layers={doc.layers} selected={selected} onSelect={setSelectedId} update={updateLayer} onDelete={remove} onDuplicate={duplicate} onReorder={reorder}
                   onReplaceImage={replaceImage} onFit={fitLayer} onRegenerateArea={startRegionTool} canRegenerate={!!status?.image.configured} textRef={textRef} assets={assets} />
-              : <AnalysisPanel local={local} analysis={analysis} claudeConfigured={!!status?.claude.configured} busy={ana.busy} progress={ana.progress} error={ana.error}
-                  clearError={() => setAna((a) => ({ ...a, error: '' }))} onRun={runAnalysis} onApply={applySuggestion} onReject={rejectSuggestion}
+              : <AnalysisPanel local={local} analysis={analysis} textConfigured={!!status?.text.configured} busy={ana.busy} progress={ana.progress} error={ana.error}
+                  clearError={() => setAna((a) => ({ ...a, error: '' }))} onRun={runAnalysis} onSettings={onSettings} onApply={applySuggestion} onReject={rejectSuggestion}
                   onFocusSlide={(k) => editor.current?.focusSlide(k)} showSubjects={showSubjects} setShowSubjects={setShowSubjects}
                   ignoredCount={ignored.length} onResetIgnored={() => setIgnored([])} />}
           </div>

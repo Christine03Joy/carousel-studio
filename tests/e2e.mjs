@@ -33,7 +33,7 @@ await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" he
 
 const PORT = 5313;
 const server = spawn(process.execPath, ['server/index.ts'], {
-  env: { ...process.env, PORT: String(PORT), DATA_DIR: dataDir, IMAGE_PROVIDER: 'mock', ANTHROPIC_API_KEY: '' },
+  env: { ...process.env, PORT: String(PORT), IMAGE_PROVIDER: 'mock' },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
 server.stderr.on('data', (d) => process.stderr.write(`[server] ${d}`));
@@ -41,6 +41,13 @@ const base = `http://127.0.0.1:${PORT}`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const results = [];
 const check = (name, ok, detail = '') => { results.push({ name, ok }); console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? ` — ${detail}` : ''}`); };
+
+// Projects live in the visitor's browser (IndexedDB), not on the server.
+const readProject = (page, id) => page.evaluate((pid) => new Promise((resolve, reject) => {
+  const r = indexedDB.open('carousel-studio');
+  r.onsuccess = () => { const q = r.result.transaction('projects').objectStore('projects').get(pid); q.onsuccess = () => resolve(q.result); q.onerror = () => reject(q.error); };
+  r.onerror = () => reject(r.error);
+}), id);
 
 let browser;
 try {
@@ -89,7 +96,7 @@ try {
   await shot('03-split-warning');
   await page.click('::-p-text(Accept)');
   await sleep(1500);
-  const proj = await (await fetch(`${base}/api/projects/${pid}`)).json();
+  const proj = await readProject(page, pid);
   const head = proj.doc.layers.find((l) => l.type === 'text');
   check('Accepting the fix moves the headline fully into one slide', head && (head.x + head.w <= 1080 || head.x >= 1080), head && `x=${Math.round(head.x)} w=${Math.round(head.w)}`);
 
@@ -139,17 +146,51 @@ try {
   await page.waitForFunction(() => !document.body.innerText.includes('Designing…'), { timeout: 120000 });
   await sleep(1500);
   await shot('07-ai-generated');
-  const proj2 = await (await fetch(`${base}/api/projects/${pid}`)).json();
+  const proj2 = await readProject(page, pid);
   const bg = proj2.doc.layers.find((l) => l.type === 'image' && l.role === 'background');
   check('AI generation replaces the design with a full-width panorama layer', bg && bg.w === 6 * 1080, bg && `w=${bg.w}`);
 
-  // 8. Dashboard shows the project with a thumbnail
+  // 7b. AI settings: the visitor enters their OWN key; it is kept in this browser only
   await page.click('::-p-text(Dashboard)');
   await page.waitForSelector('::-p-text(Recent projects)');
+  await page.click('::-p-text(AI settings)');
+  await page.waitForSelector('::-p-text(use your own account)');
+  await page.type('input[placeholder="sk-…"]', 'sk-test-visitor-key-123');
+  await sleep(300);
+  await shot('07b-ai-settings');
+  await page.click("::-p-xpath(//button[normalize-space()='Save'])");
+  await sleep(400);
+  const stored = await page.evaluate(() => localStorage.getItem('carousel-studio.ai'));
+  check('Visitor key is stored in the browser (localStorage)', !!stored && stored.includes('sk-test-visitor-key-123'));
+  const serverSawKey = await (await fetch(base + '/api/status')).text();
+  check('Server status does not expose or store any key', !serverSawKey.includes('sk-test'));
+  await page.click('::-p-text(AI settings)');
+  await page.waitForSelector('::-p-text(use your own account)');
+  await page.click('::-p-text(Remove my keys)');
+  await sleep(400);
+  const after = await page.evaluate(() => localStorage.getItem('carousel-studio.ai'));
+  check('Removing keys wipes them from the browser', !after || !after.includes('sk-test'));
+  await page.keyboard.press('Escape');
+
+  // 8. Dashboard shows the project with a thumbnail
   await sleep(800);
   await shot('08-dashboard-after');
   const thumbsOk = await page.$$eval('img', (imgs) => imgs.some((i) => i.src.startsWith('data:image/jpeg')));
   check('Dashboard shows a project thumbnail', thumbsOk);
+
+  // 9. A real (non-test) server: first-time visitor sees the "connect your own AI" prompt
+  const server2 = spawn(process.execPath, ['server/index.ts'], { env: { ...process.env, PORT: String(PORT + 1), IMAGE_PROVIDER: 'openai' }, stdio: 'ignore' });
+  try {
+    for (let i = 0; i < 60; i++) { try { if ((await fetch(`http://127.0.0.1:${PORT + 1}/api/status`)).ok) break; } catch {} await sleep(250); }
+    const ctx = await browser.createBrowserContext();
+    const fresh = await ctx.newPage();
+    await fresh.goto(`http://127.0.0.1:${PORT + 1}`, { waitUntil: 'networkidle0' });
+    await fresh.waitForSelector('::-p-text(Add my API key)', { timeout: 10000 });
+    await sleep(600);
+    await fresh.screenshot({ path: path.join(out, '09-first-visit-banner.png') });
+    check('First-time visitor is asked to connect their own AI key', true);
+    await ctx.close();
+  } finally { server2.kill(); }
 
   check('No browser errors', errors.length === 0, errors.slice(0, 3).join(' | '));
 } catch (e) {

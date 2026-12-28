@@ -29,5 +29,5 @@ npm run build | Out-Host
 if ($LASTEXITCODE -ne 0) { Write-Host 'Build failed.' -ForegroundColor Red; exit 1 }
 
 Write-Host "`nSetup complete." -ForegroundColor Green
-Write-Host 'Optional: open .env in Notepad and add ANTHROPIC_API_KEY (Claude) and OPENAI_API_KEY (AI images).'
+Write-Host "AI keys are not stored here: enter your own in the app (AI settings)."
 Write-Host 'Then start the app with: .\start.ps1'

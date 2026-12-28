@@ -1,34 +1,40 @@
 # Carousel Studio
 
-AI-powered seamless carousel designer and 9:16 auto-slicer. Runs on this computer; open it in your browser.
+AI-powered seamless carousel designer and 9:16 auto-slicer. **Bring your own AI key:** every visitor enters their own
+OpenAI (and optionally Anthropic) API key, so *their* credits are used — the app owner pays nothing for AI.
 
-## Start / stop
+## How it is built for public use
+- **No keys on the server.** Keys live in the visitor's browser (localStorage, or sessionStorage if "remember" is off) and are
+  attached to each AI request only so the server can relay it to OpenAI/Anthropic. They are never stored or logged.
+- **No visitor data on the server.** Projects, images and brand kits are stored in the visitor's browser (IndexedDB).
+  The Dashboard has **Backup / Restore** (one ZIP file) because browser storage can be cleared.
+- The server is a stateless helper: AI relay, panorama blending and pixel-exact slicing with quality control.
+  AI results and exports are held in memory for a few minutes, then dropped. Rate limits and size caps protect it.
+- Without any key the app still works: upload a panorama, templates, editing, live checks, slicing and export.
+
+## Visitor setup (shown in the app)
+1. Get an OpenAI API key at platform.openai.com/api-keys and add credit under Billing
+   (a ChatGPT Plus/Pro subscription is *not* the API and does not include API credit).
+2. Open **AI settings**, paste the key, click **Test key & load models**, Save.
+3. Optional: add an Anthropic key and choose Claude for planning/review.
+
+## Run locally
 ```powershell
-.\setup.ps1   # once: installs and builds
-.\start.ps1   # starts the app and opens http://localhost:5188
-.\stop.ps1    # stops it (projects are auto-saved)
+.\setup.ps1   # once
+.\start.ps1   # http://localhost:5188
+.\stop.ps1
 ```
 
-## AI keys (optional) — in the `.env` file
-| Key | What it enables |
-| --- | --- |
-| `ANTHROPIC_API_KEY` | Claude art direction (whole-carousel concept, layout, copy) and the AI composition review (faces, products, seams, balance) |
-| `OPENAI_API_KEY` | AI image generation: the continuous panorama, and "regenerate this area / slide" |
-
-Restart the app after editing `.env`. Keys stay on the server and are never sent to the browser.
-Without keys everything else works: upload a panorama, templates, editing, live checks, slicing, export.
-
-## How it works
-- One canvas = N slides × 1080 × 1920. Text, logos and shapes are editable layers on top of the image.
-- The same renderer draws the editor, the previews and the export, so slices match what you see.
-- Export renders the full canvas, the server (sharp) cuts it at exact 1080-px boundaries and runs quality control:
-  exact size, order, no gaps/overlaps, no stretching, seams and pixel-identical reassembly (PNG).
-- AI panorama: ≤ 5 slides are painted in one pass; wider carousels are out-painted in overlapping sections and blended.
+## Host it publicly
+Needs a host that runs Node 24 (sharp does the image work), over **HTTPS** (keys travel in request headers).
+A `Dockerfile` is included: it listens on `$PORT`, binds `0.0.0.0`, and sets `TRUST_PROXY=1`.
+Give the container at least 1 GB RAM (exports of many 4K slides are memory-hungry).
 
 ## Development
 ```powershell
-npm test            # engine + API tests (uses a test image provider, no keys)
+npm test            # engine + API tests (fake OpenAI endpoint, test painter; no keys, no cost)
 node tests/e2e.mjs  # real-browser walkthrough with screenshots in tests/output
 npm run typecheck
 ```
-Image providers live in `server/ai/providers/` — add one by implementing `ImageProvider` and registering it in `index.ts`.
+Image providers live in `server/ai/providers/` — implement `ImageProvider` and register it in `index.ts`.
+Text/vision providers are in `server/ai/llm.ts`.

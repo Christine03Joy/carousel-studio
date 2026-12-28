@@ -3,10 +3,12 @@ import { useEffect, useState } from 'react';
 import { MAX_SLIDES, MIN_SLIDES, emptyDoc, newId, suggestSlideCount, type AssetMeta, type BrandKit, type CarouselDoc, type ImageLayer, type ProjectSummary } from '../../../shared/types';
 import { api, type Status } from '../lib/api';
 import { TEMPLATES } from '../lib/templates';
-import { assetUrl, ensureImages, renderToCanvas } from '../lib/render';
+import { ensureImages, renderToCanvas } from '../lib/render';
+import { AssetImg } from './AssetImg';
 import { ensureFonts } from '../lib/fonts';
 import { containCanvas, coverCanvas } from '../lib/checks';
 import { BrandKits } from './BrandKits';
+import { collectGarbage, makeBackup, requestPersistence, restoreBackup } from '../lib/store';
 import { Badge, Button, ErrorBox, Field, Modal, Spinner, inputCls, pickFiles } from './ui';
 
 interface Props {
@@ -21,7 +23,21 @@ export function Dashboard({ status, onOpen, onSettings }: Props) {
   const [error, setError] = useState('');
   const [tplThumbs, setTplThumbs] = useState<Record<string, string>>({});
   const load = () => api.projects().then(setProjects).catch((e) => setError(e.message));
-  useEffect(() => { load(); }, []);
+  useEffect(() => { load(); requestPersistence(); collectGarbage().catch(() => {}); }, []);
+  const needsKey = !!status && !status.image.configured && !status.text.configured;
+  async function backup() {
+    const blob = await makeBackup();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `carousel-studio-backup-${new Date().toISOString().slice(0, 10)}.zip`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  }
+  async function restore() {
+    const [f] = await pickFiles('.zip', false);
+    if (!f) return;
+    try { const r = await restoreBackup(f); await load(); setError(''); alert(`Restored ${r.projects} project(s).`); } catch (e) { setError((e as Error).message); }
+  }
   useEffect(() => {
     (async () => {
       const out: Record<string, string> = {};
@@ -50,14 +66,25 @@ export function Dashboard({ status, onOpen, onSettings }: Props) {
           <p className="text-[11px] text-slate-500">Seamless carousel designer & 9:16 auto-slicer</p>
         </div>
         <div className="ml-auto flex items-center gap-2">
-          <Pill ok={!!status?.claude.configured} label={status?.claude.configured ? 'Claude ready' : 'Claude off'} />
+          <Pill ok={!!status?.text.configured} label={status?.text.configured ? `${status.text.label} ready` : 'No chat AI'} />
           <Pill ok={!!status?.image.configured} label={status?.image.configured ? (status.image.test ? 'Images: test mode' : 'AI images ready') : 'AI images off'} />
-          <Button size="sm" variant="ghost" onClick={onSettings}>⚙ AI settings</Button>
+          <Button size="sm" variant="ghost" onClick={backup} title="Download all projects as one file">⬇ Backup</Button>
+          <Button size="sm" variant="ghost" onClick={restore} title="Load a backup file">⬆ Restore</Button>
+          <Button size="sm" variant={needsKey ? 'primary' : 'ghost'} onClick={onSettings}>🔑 AI settings</Button>
         </div>
       </header>
 
       <div className="mx-auto max-w-7xl space-y-12 px-8 py-10">
         {error && <ErrorBox message={error} onClose={() => setError('')} />}
+        {needsKey && (
+          <section className="flex flex-wrap items-center gap-4 rounded-2xl border border-violet-400/40 bg-violet-500/10 p-5">
+            <div className="min-w-64 flex-1">
+              <h3 className="font-semibold">Connect your own AI to unlock AI design</h3>
+              <p className="mt-1 text-sm text-slate-300">Enter your own OpenAI key (and optionally Claude). AI work is then billed to <b>your</b> account — nothing is shared. You can already upload panoramas, use templates, edit and export without a key.</p>
+            </div>
+            <Button variant="primary" onClick={onSettings}>🔑 Add my API key</Button>
+          </section>
+        )}
         <section className="relative overflow-hidden rounded-3xl border border-ink-600 bg-gradient-to-br from-ink-800 via-ink-850 to-indigo-950 p-10">
           <div className="pointer-events-none absolute -right-20 -top-24 h-80 w-80 rounded-full bg-violet-600/20 blur-3xl" />
           <div className="pointer-events-none absolute -bottom-24 left-1/3 h-72 w-72 rounded-full bg-sky-500/10 blur-3xl" />
@@ -181,7 +208,7 @@ function NewProjectDialog({ start, onClose, onCreated }: { start: 'ai' | 'upload
           <div className="space-y-3 rounded-lg border border-ink-600 bg-ink-800 p-3">
             {asset ? (
               <>
-                <img src={assetUrl(asset.id)} alt="" className="max-h-40 w-full rounded-md object-contain" />
+                <AssetImg id={asset.id} className="max-h-40 w-full rounded-md object-contain" />
                 <p className="text-xs text-slate-300">{asset.width} × {asset.height}px · ratio {exact.toFixed(3)} → fits <b>{suggestSlideCount(asset.width, asset.height)} slides</b> best{Math.abs(exact - ideal) / ideal < 0.005 ? ' (exact fit, nothing cropped)' : ''}.</p>
                 <div className="flex gap-2">
                   <Button size="sm" variant={fit === 'cover' ? 'primary' : 'secondary'} onClick={() => setFit('cover')}>Fill all slides</Button>
@@ -200,32 +227,6 @@ function NewProjectDialog({ start, onClose, onCreated }: { start: 'ai' | 'upload
           </div>
         </Field>
         {error && <ErrorBox message={error} />}
-      </div>
-    </Modal>
-  );
-}
-
-export function SettingsModal({ status, onClose }: { status: Status | null; onClose: () => void }) {
-  const [test, setTest] = useState<{ busy: boolean; msg: string; ok?: boolean }>({ busy: false, msg: '' });
-  async function run() {
-    setTest({ busy: true, msg: '' });
-    try { const r = await api.testClaude(); setTest({ busy: false, ok: true, msg: `“${r.reply}” — ${r.model}, ${(r.ms / 1000).toFixed(1)}s` }); }
-    catch (e) { setTest({ busy: false, ok: false, msg: (e as Error).message }); }
-  }
-  return (
-    <Modal title="AI settings" onClose={onClose}>
-      <div className="space-y-4 text-sm">
-        <div className="rounded-lg border border-ink-600 bg-ink-800 p-3">
-          <div className="flex items-center gap-2"><b>Claude</b> <Badge tone={status?.claude.configured ? 'emerald' : 'slate'}>{status?.claude.configured ? 'configured' : 'not configured'}</Badge></div>
-          <p className="mt-1 text-xs text-slate-400">Art direction (whole-carousel concept, layout, copy) and the composition review. Model: {status?.claude.model}. Key: <code>ANTHROPIC_API_KEY</code>.</p>
-          <Button size="sm" className="mt-2" disabled={!status?.claude.configured || test.busy} onClick={run}>{test.busy ? <Spinner /> : 'Test Claude connection'}</Button>
-          {test.msg && <p className={`mt-2 text-xs ${test.ok ? 'text-emerald-300' : 'text-rose-300'}`}>{test.msg}</p>}
-        </div>
-        <div className="rounded-lg border border-ink-600 bg-ink-800 p-3">
-          <div className="flex items-center gap-2"><b>Image generation</b> <Badge tone={status?.image.configured ? 'emerald' : 'slate'}>{status?.image.configured ? 'configured' : 'not configured'}</Badge></div>
-          <p className="mt-1 text-xs text-slate-400">Provider: {status?.image.label} {status?.image.model && `(${status.image.model})`}. Key: <code>OPENAI_API_KEY</code>. Paints the continuous panorama and regenerates selected areas.</p>
-        </div>
-        <p className="text-xs text-slate-400">Keys live only in the <code>.env</code> file in the app folder and are used by the local server — never sent to the browser. After editing <code>.env</code>, restart the app (<code>stop.ps1</code> then <code>start.ps1</code>). Without keys you can still upload panoramas, use templates, edit, check and export.</p>
       </div>
     </Modal>
   );

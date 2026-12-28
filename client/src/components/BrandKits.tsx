@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { FONT_FAMILIES, type BrandKit } from '../../../shared/types';
 import { api } from '../lib/api';
-import { assetUrl } from '../lib/render';
+import { AssetImg } from './AssetImg';
 import { Button, ColorInput, Field, Modal, inputCls, pickFiles } from './ui';
 
 export function BrandKits() {
@@ -15,7 +15,7 @@ export function BrandKits() {
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
       {kits.map((k) => (
         <button key={k.id} onClick={() => setEdit(k)} className="rounded-xl border border-ink-600 bg-ink-850 p-4 text-left hover:border-violet-400">
-          <div className="flex items-center justify-between"><p className="font-semibold">{k.name}</p>{k.logoAssetIds[0] && <img src={assetUrl(k.logoAssetIds[0])} alt="" className="h-7 max-w-20 object-contain" />}</div>
+          <div className="flex items-center justify-between"><p className="font-semibold">{k.name}</p>{k.logoAssetIds[0] && <AssetImg id={k.logoAssetIds[0]} className="h-7 max-w-20 object-contain" />}</div>
           <div className="mt-3 flex gap-1">{k.colors.map((c, i) => <span key={i} className="h-6 w-6 rounded-md border border-white/10" style={{ background: c }} />)}</div>
           <p className="mt-2 text-xs text-slate-400"><span style={{ fontFamily: k.headingFont }}>{k.headingFont}</span> · <span style={{ fontFamily: k.bodyFont }}>{k.bodyFont}</span></p>
         </button>
@@ -59,7 +59,7 @@ function BrandEditor({ kit, onClose, onSaved }: { kit: BrandKit; onClose: () => 
           <div className="flex flex-wrap gap-2">
             {k.logoAssetIds.map((id) => (
               <div key={id} className="group relative">
-                <img src={assetUrl(id)} alt="" className="checker h-14 w-20 rounded-md object-contain p-1" />
+                <AssetImg id={id} className="checker h-14 w-20 rounded-md object-contain p-1" />
                 <button onClick={() => set({ logoAssetIds: k.logoAssetIds.filter((x) => x !== id) })} className="absolute -right-1.5 -top-1.5 hidden h-5 w-5 rounded-full bg-rose-500 text-[10px] text-white group-hover:block">✕</button>
               </div>
             ))}
