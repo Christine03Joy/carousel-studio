@@ -6,6 +6,7 @@ import { Dashboard } from './components/Dashboard';
 import { SettingsModal } from './components/SettingsModal';
 import { Workspace } from './components/Workspace';
 import { ErrorBox, Spinner } from './components/ui';
+import { CopyrightBadge } from './components/Copyright';
 
 type View = { name: 'dashboard' } | { name: 'workspace'; project: Project; tab?: 'create' | 'add' };
 
@@ -47,6 +48,7 @@ export function App() {
         ? <Dashboard status={status} onOpen={open} onSettings={() => setSettings(true)} />
         : <Workspace key={view.project.id} project={view.project} status={status} onSettings={() => setSettings(true)} initialTab={view.tab} onExit={() => { setView({ name: 'dashboard' }); history.replaceState(null, '', location.pathname); }} />}
       {settings && <SettingsModal onClose={() => setSettings(false)} />}
+      <CopyrightBadge inEditor={view.name === 'workspace'} />
     </div>
   );
 }

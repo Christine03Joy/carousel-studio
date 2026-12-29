@@ -38,3 +38,9 @@ npm run typecheck
 ```
 Image providers live in `server/ai/providers/` — implement `ImageProvider` and register it in `index.ts`.
 Text/vision providers are in `server/ai/llm.ts`.
+
+## Copyright
+© 2026 **Christine Joy Portuguez**. All rights reserved. Carousel Studio was designed and developed by Christine Joy Portuguez.
+The code is public for viewing only — see [LICENSE](LICENSE). Copying, redistribution, resale or claiming authorship is not permitted.
+
+<img src="client/public/brand/cjp-logo.png" alt="Christine Joy Portuguez logo" height="80" />

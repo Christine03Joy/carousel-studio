@@ -8,6 +8,7 @@ import { AssetImg } from './AssetImg';
 import { ensureFonts } from '../lib/fonts';
 import { containCanvas, coverCanvas } from '../lib/checks';
 import { BrandKits } from './BrandKits';
+import { CopyrightFooter } from './Copyright';
 import { collectGarbage, makeBackup, requestPersistence, restoreBackup } from '../lib/store';
 import { Badge, Button, ErrorBox, Field, Modal, Spinner, inputCls, pickFiles } from './ui';
 
@@ -121,6 +122,7 @@ export function Dashboard({ status, onOpen, onSettings }: Props) {
         <Section title="Brand assets" hint="Brand kits hold your colours, fonts and logos for quick reuse in briefs.">
           <BrandKits />
         </Section>
+        <CopyrightFooter />
       </div>
 
       {dialog && <NewProjectDialog start={dialog} onClose={() => setDialog(null)} onCreated={(id, tab) => { setDialog(null); onOpen(id, tab); }} />}

@@ -366,7 +366,7 @@ export function Workspace({ project, status, onExit, onSettings, initialTab }: P
         {/* Left */}
         <aside className="flex min-h-0 flex-col border-r border-ink-700 bg-ink-900">
           <Tabs value={leftTab} onChange={setLeftTab} tabs={[['create', '✨ AI Create'], ['add', '✚ Design']]} />
-          <div className="min-h-0 flex-1 overflow-y-auto">
+          <div className="min-h-0 flex-1 overflow-y-auto pb-12">
             {leftTab === 'create'
               ? <CreatePanel brief={brief} setBrief={setBrief} slideCount={doc.slideCount} setSlideCount={setSlideCount} status={status} busy={gen.busy} progress={gen.progress} error={gen.error} clearError={() => setGen((g) => ({ ...g, error: '' }))} onGenerate={generate} onSettings={onSettings} />
               : <AddPanel doc={doc} onAddText={addText} onAddShape={addShape} onAddImage={addImage} onBackground={(b: Background, k?: string) => h.change({ ...doc, background: b }, k)} onSlideCount={setSlideCount} onShift={shiftAll} onTemplate={applyTemplate} />}
